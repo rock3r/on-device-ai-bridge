@@ -197,7 +197,21 @@ internal class AppleAiService(val coroutineScope: CoroutineScope) : Disposable {
         }
 
     private suspend fun runSwiftBuild(tempDir: Path): BuildOutput? {
-        val processBuilder = ProcessBuilder("swift", "build", "-c", "release")
+        val args = buildList {
+            add("swift")
+            add("build")
+            add("-c")
+            add("release")
+            if (!isFullXcodeInstalled()) {
+                // The default SwiftPM build system (swiftbuild/XCBuild) requires a full Xcode installation and
+                // fails with "Could not initialize build system" when only Command Line Tools are present.
+                // Fall back to the native build system (llbuild) in that case.
+                LOG.info("Full Xcode not detected, building Swift helper with --build-system native")
+                add("--build-system")
+                add("native")
+            }
+        }
+        val processBuilder = ProcessBuilder(args)
         processBuilder.directory(tempDir.toFile())
         processBuilder.redirectErrorStream(true)
         return try {
@@ -317,5 +331,22 @@ internal class AppleAiService(val coroutineScope: CoroutineScope) : Disposable {
             val major = parseMacOSMajorVersion(SystemInfo.OS_VERSION) ?: return false
             return major >= MIN_MACOS_MAJOR_VERSION
         }
+
+        /**
+         * Returns true when a full Xcode installation is available. The default SwiftPM build system (swiftbuild /
+         * XCBuild) requires Xcode and fails with "Could not initialize build system" when only the Command Line Tools
+         * are installed.
+         */
+        private fun isFullXcodeInstalled(): Boolean =
+            try {
+                val process = ProcessBuilder("xcode-select", "-p").start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                // "xcode-select -p" prints the developer directory; a path ending in "CommandLineTools" means no
+                // full Xcode is installed.
+                !output.trim().endsWith("CommandLineTools")
+            } catch (e: IOException) {
+                LOG.warn("Failed to query Xcode developer directory, assuming full Xcode is available", e)
+                true
+            }
     }
 }

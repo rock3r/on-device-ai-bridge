@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Swift helper build now falls back to the native build system when full Xcode is not installed (Command Line Tools only), fixing "Could not initialize build system" errors
+
 ## [1.1.1]
 
 ### Changed
